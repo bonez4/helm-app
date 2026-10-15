@@ -12049,6 +12049,7 @@ function renderRolloffs(){
           <label style="font-size:11px;color:var(--gray-400);cursor:pointer;display:flex;align-items:center;gap:4px">
             <input type="checkbox" id="showDeletedToggle" onchange="showDeleted=this.checked;loadRolloffs()" ${showDeleted?'checked':''}/> Show deleted
           </label>
+          <button class="btn-add" style="background:var(--teal);color:#fff;" onclick="exportAllRolloffs()" title="Export every roll-off (all columns) to an Excel file">&#11015; Export All</button>
           <button class="btn-add" style="background:var(--gray-100);color:var(--gray-700);" onclick="exportRolloffSheet()" title="Export print-style rolloff sheet with 20 blank handwriting rows">Export Print Sheet</button>
           <button class="btn-add" style="background:var(--gray-100);color:var(--gray-700);" onclick="exportUntippedRolloffs()" title="Export all un-tipped roll-offs to Excel">Export Untipped</button>
           <button class="btn-add" style="background:#fff3cd;color:#856404;border:1px solid #ffc107;" onclick="resetMonthlyTips()" title="Clear all Monthly Tip flags">Reset Monthly Tips</button>
@@ -12425,6 +12426,46 @@ function exportUntippedRolloffs(){
   document.body.removeChild(a);
   URL.revokeObjectURL(a.href);
   toast(untipped.length+' untipped roll-offs exported', true);
+}
+
+// Simple "export everything" — every roll-off currently loaded (honors the
+// Show-deleted toggle), all columns, to an .xls the user can open in Excel.
+function exportAllRolloffs(){
+  const data = rolloffsData.slice();
+  if(!data.length){ toast('No roll-offs to export'); return; }
+  const isoDate = new Date().toISOString().split('T')[0];
+  const fmt = d => d ? new Date(d+'T00:00:00').toLocaleDateString('en-US',{month:'numeric',day:'numeric',year:'numeric'}) : '';
+  const anyDeleted = data.some(r => r.deleted);
+  const rows = data.map(r => `<tr>
+      <td>${fmt(r.date)}</td>
+      <td>${esc(r.type||'')}</td>
+      <td>${esc(r.tare_id||'')}</td>
+      <td>${esc(r.customer||'')}</td>
+      <td>${esc(r.address_number||'')}</td>
+      <td>${esc(r.street||'')}</td>
+      <td>${esc(r.phone||'')}</td>
+      <td>${r.monthly_tip?'Yes':'No'}</td>
+      <td>${esc(r.notes||'')}</td>
+      ${anyDeleted?`<td>${r.deleted?'Deleted':'Active'}</td>`:''}
+    </tr>`).join('');
+  const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="UTF-8"><!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>Roll-offs</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]--></head><body>
+    <h2>HELM Roll-offs — ${fmt(isoDate)} (${data.length} row${data.length===1?'':'s'})</h2>
+    <table border="1" cellpadding="4" cellspacing="0" style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:11px;">
+      <thead style="background:#0f1f3d;color:white;"><tr>
+        <th>Date</th><th>Type</th><th>Tare ID</th><th>Customer</th><th>Number</th><th>Street</th><th>Phone</th><th>Monthly Tip</th><th>Notes</th>${anyDeleted?'<th>Status</th>':''}
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </body></html>`;
+  const blob = new Blob(['﻿', html], {type:'application/vnd.ms-excel'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'HELM_Rolloffs_'+isoDate+'.xls';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(a.href);
+  toast(data.length+' roll-offs exported', true);
 }
 
 // ── IMPORT ────────────────────────────────────────────────────────────
