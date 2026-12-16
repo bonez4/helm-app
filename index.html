@@ -7629,7 +7629,7 @@ async function submitComplaint(){
   if(editingId){
     const orig = (clientNotes||[]).find(x=>x._kind==='complaint' && x.id===editingId);
     if(!orig || !complaintEditableByRep(orig)){ toast('This complaint can no longer be edited'); closeComplaintModal(); return; }
-    const routed = SUP_AUTOROUTE_TYPES.includes(type);
+    const routed = complaintAutoRoutes(type);
     const patch = { type, driver_name:driverName, notes,
       needs_callback:needsCb, callback_phone:cbPhone, callback_note:cbNote };
     // Only (re)route an UNTRIAGED complaint on a type change. An opened case may
@@ -7698,7 +7698,7 @@ async function submitComplaint(){
     notes:          notes,
     logged_by:      loggedBy,
     status:         'new',
-    routed_to_supervisor: SUP_AUTOROUTE_TYPES.includes(type),
+    routed_to_supervisor: complaintAutoRoutes(type),
   };
   let ins = await db.from('complaints').insert({ ...baseRow, ...cbFields });
   if(ins.error && needsCallback && /callback|column|schema|does not exist/i.test(ins.error.message||'')){
@@ -7708,10 +7708,10 @@ async function submitComplaint(){
   const {error} = ins;
   if(error){ toast('Error: '+error.message); return; }
   closeComplaintModal();
-  toast(SUP_AUTOROUTE_TYPES.includes(type)?'Complaint logged — routed to supervisors + David':'Complaint logged — sent to David\'s inbox', true);
+  toast(complaintAutoRoutes(type)?'Complaint logged — routed to supervisors + David':'Complaint logged — sent to David\'s inbox', true);
   logActivity('complaint_logged', `${row.client_id} ${type}`);
   refreshComplaintBadge();
-  if(SUP_AUTOROUTE_TYPES.includes(type)){ complaintRoutedBroadcast({id:null, assignee:null, name:row.client_name||'', address:row.client_address||''}); refreshSupervisorBadge(); }
+  if(complaintAutoRoutes(type)){ complaintRoutedBroadcast({id:null, assignee:null, name:row.client_name||'', address:row.client_address||''}); refreshSupervisorBadge(); }
   // If the rep still has this client's card open, refresh the notes history
   // so their new complaint entry appears immediately in the timeline.
   if(!isGeneral && activeClient && activeClient.client_id === row.client_id){
@@ -7844,7 +7844,11 @@ function closeComplaintInbox(){
 // note writes to complaint_actions (timestamped + attributed) so it all
 // flows into the existing reports + case-file prints. Mobile-first.
 // ════════════════════════════════════════════════════════════════════
-const SUP_AUTOROUTE_TYPES = ['DRIVER','MISSED_STOP'];   // auto-dropped into the pool on log
+const SUP_AUTOROUTE_TYPES = ['DRIVER','MISSED_STOP'];   // (legacy) the types that used to auto-route
+// EVERY complaint now auto-routes to the supervisor pool (Brian + Dane) on log,
+// regardless of type — nothing stays only in David's inbox. Flip this to the
+// complaintAutoRoutes(type) check if you ever want type-gated routing back.
+function complaintAutoRoutes(type){ return true; }
 // The supervisor Solve-screen buttons, in order. 'spoke_to_driver' prompts for the
 // driver's name. (Distinct from David's admin-managed CASE_ACTION_TYPES so this set
 // stays fixed + carries the driver-capture behavior.)
