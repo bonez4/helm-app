@@ -8959,72 +8959,69 @@ function msData(){
   const startISO=_msWeekStart+'T00:00:00';
   const endISO=end.toISOString().slice(0,10)+'T00:00:00';
   const rows=_inboxComplaints.filter(c=>c.type==='MISSED_STOP' && !isTestComplaint(c) && c.logged_at && c.logged_at>=startISO && c.logged_at<endISO);
-  const byDriver=groupByDriver(rows, '(no driver recorded)');
-  const drivers=Object.entries(byDriver).map(([name,list])=>({name,count:list.length})).sort((a,b)=>b.count-a.count || a.name.localeCompare(b.name));
   const byCo={REIS:0,SANTOS:0,Other:0};
-  rows.forEach(c=>{ const n=getCompany(c.client_id).name; byCo[n==='REIS'?'REIS':n==='SANTOS'?'SANTOS':'Other']++; });
+  const dayCounts=[0,0,0,0,0,0,0];   // Sun..Sat
+  rows.forEach(c=>{ const n=getCompany(c.client_id).name; byCo[n==='REIS'?'REIS':n==='SANTOS'?'SANTOS':'Other']++; dayCounts[new Date(c.logged_at).getDay()]++; });
   const sat=new Date(start); sat.setDate(sat.getDate()+6);
-  return {start, sat, rows, drivers, byCo, total:rows.length};
+  return {start, sat, rows, byCo, dayCounts, total:rows.length};
 }
 function msRangeLabel(d){ const f=x=>x.toLocaleDateString('en-US',{month:'short',day:'numeric'}); return f(d.start)+' – '+f(d.sat)+', '+d.sat.getFullYear(); }
 function renderMissedStops(){
   const el=document.getElementById('msBody'); if(!el) return;
   const d=msData();
   const big=d.total===0?'#16a34a':'#dc2626';
-  const barMax=d.drivers.length?d.drivers[0].count:1;
-  const driverBars=d.drivers.map(dr=>{
-    const pct=Math.max(6,Math.round(dr.count/barMax*100));
-    return `<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
-      <div style="width:150px;font-weight:700;color:var(--navy);text-align:right;flex:0 0 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(dr.name)}</div>
-      <div style="flex:1;background:var(--gray-100);border-radius:6px;overflow:hidden;height:28px;"><div style="width:${pct}%;background:#dc2626;height:100%;"></div></div>
-      <div style="width:40px;font-weight:900;font-size:20px;color:#991b1b;flex:0 0 auto;">${dr.count}</div>
-    </div>`;
-  }).join('');
+  const dmax=Math.max(1,...d.dayCounts);
+  const dayLabels=['SUN','MON','TUE','WED','THU','FRI','SAT'];
+  const chart=d.total?`<div style="display:flex;align-items:flex-end;justify-content:center;gap:16px;max-width:780px;margin:28px auto 4px;height:240px;">
+    ${d.dayCounts.map((n,i)=>{ const h=Math.round(n/dmax*185);
+      return `<div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;flex:1;height:100%;">
+        <div style="font-size:28px;font-weight:900;color:#991b1b;margin-bottom:5px;">${n||''}</div>
+        <div style="width:100%;max-width:74px;height:${h}px;min-height:${n?8:3}px;background:${n?'#dc2626':'#e5e7eb'};border-radius:7px 7px 0 0;"></div>
+        <div style="font-size:16px;font-weight:800;color:var(--gray-600);margin-top:10px;letter-spacing:.05em;">${dayLabels[i]}</div>
+      </div>`;
+    }).join('')}
+  </div>`:'';
   el.innerHTML=`
-    <div class="cr-daterow" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+    <div class="cr-daterow" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
       <button class="btn-edit-sm" onclick="msShiftWeek(-1)">‹ Prev week</button>
       <button class="btn-edit-sm" onclick="msThisWeek()">This week</button>
       <button class="btn-edit-sm" onclick="msShiftWeek(1)">Next week ›</button>
       <input type="date" value="${esc(_msWeekStart)}" onchange="msSetWeek(this.value)" style="padding:5px 8px;border:1px solid var(--gray-300);border-radius:6px;font-size:12px;"/>
       <span style="color:var(--gray-500);font-size:12px;">Pick any day — it snaps to that Sunday–Saturday week.</span>
     </div>
-    <div style="text-align:center;padding:12px 0 4px;">
-      <div style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--gray-500);font-weight:800;">Missed Stops · Week of ${esc(msRangeLabel(d))}</div>
-      <div style="font-size:90px;font-weight:900;line-height:1;color:${big};margin:8px 0;">${d.total}</div>
-      <div style="font-size:15px;color:var(--gray-600);">${d.total===0?'🎉 Zero missed stops this week — great job, team!':'missed stop'+(d.total===1?'':'s')+' logged this week'}</div>
-      ${d.total?`<div style="font-size:12px;color:var(--gray-500);margin-top:4px;">REIS ${d.byCo.REIS} · SANTOS ${d.byCo.SANTOS}${d.byCo.Other?(' · Other '+d.byCo.Other):''}</div>`:''}
+    <div style="text-align:center;padding:16px 0 4px;">
+      <div style="font-size:17px;letter-spacing:.12em;text-transform:uppercase;color:var(--gray-500);font-weight:800;">🚫 Missed Stops</div>
+      <div style="font-size:40px;font-weight:900;color:var(--navy);margin:8px 0 14px;line-height:1.1;">Week of ${esc(msRangeLabel(d))}</div>
+      <div style="font-size:104px;font-weight:900;line-height:1;color:${big};">${d.total}</div>
+      <div style="font-size:18px;color:var(--gray-600);margin-top:8px;">${d.total===0?'🎉 Zero missed stops this week — great job, team!':'missed stop'+(d.total===1?'':'s')+' this week'}</div>
+      ${d.total?`<div style="font-size:14px;color:var(--gray-500);margin-top:6px;">REIS ${d.byCo.REIS} · SANTOS ${d.byCo.SANTOS}${d.byCo.Other?(' · Other '+d.byCo.Other):''}</div>`:''}
     </div>
-    ${d.total?`<div style="max-width:660px;margin:16px auto 0;">
-      <div style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--gray-500);font-weight:800;margin-bottom:10px;">By driver</div>
-      ${driverBars}
-    </div>`:''}`;
+    ${chart}`;
 }
 function printMissedStops(){
   const d=msData();
   const big=d.total===0?'#16a34a':'#c62828';
-  const barMax=d.drivers.length?d.drivers[0].count:1;
-  const bars=d.drivers.map(dr=>{
-    const pct=Math.max(6,Math.round(dr.count/barMax*100));
-    return `<tr><td class="dn">${esc(dr.name)}</td><td class="bar"><div class="fill" style="width:${pct}%"></div></td><td class="ct">${dr.count}</td></tr>`;
+  const dmax=Math.max(1,...d.dayCounts);
+  const dayLabels=['SUN','MON','TUE','WED','THU','FRI','SAT'];
+  const bars=d.dayCounts.map((n,i)=>{ const h=Math.round(n/dmax*240);
+    return `<td class="col"><div class="ct">${n||''}</div><div class="bar" style="height:${h}px;min-height:${n?10:4}px;background:${n?'#c62828':'#e5e7eb'};"></div><div class="dl">${dayLabels[i]}</div></td>`;
   }).join('');
   const win=window.open('','_blank');
   win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"/><title>Missed Stops — Week of ${esc(msRangeLabel(d))}</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
 body{font-family:Arial,Helvetica,sans-serif;color:#111;padding:40px 48px;text-align:center;}
-.kicker{font-size:22px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#555;}
-.range{font-size:30px;font-weight:800;margin:4px 0 12px;color:#111;}
-.big{font-size:180px;font-weight:900;line-height:.95;color:${big};}
-.sub{font-size:26px;color:#333;margin-top:6px;}
-.co{font-size:18px;color:#666;margin-top:6px;}
-table{width:100%;max-width:720px;margin:34px auto 0;border-collapse:collapse;}
-td{padding:9px 6px;vertical-align:middle;}
-td.dn{width:200px;text-align:right;font-size:22px;font-weight:700;color:#0f1f3d;white-space:nowrap;}
-td.bar{padding:0 14px;}
-td.bar .fill{height:30px;background:#c62828;border-radius:5px;}
-td.ct{width:60px;text-align:left;font-size:30px;font-weight:900;color:#991b1b;}
-.hdr{font-size:16px;text-transform:uppercase;letter-spacing:.06em;color:#777;font-weight:800;margin:30px 0 4px;text-align:left;max-width:720px;margin-left:auto;margin-right:auto;}
-.foot{margin-top:40px;font-size:13px;color:#999;}
+.kicker{font-size:26px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#555;}
+.range{font-size:50px;font-weight:900;margin:8px 0 16px;color:#111;}
+.big{font-size:190px;font-weight:900;line-height:.95;color:${big};}
+.sub{font-size:28px;color:#333;margin-top:8px;}
+.co{font-size:20px;color:#666;margin-top:8px;}
+table.chart{margin:44px auto 0;border-collapse:separate;border-spacing:20px 0;}
+table.chart td.col{vertical-align:bottom;text-align:center;}
+table.chart .ct{font-size:36px;font-weight:900;color:#991b1b;height:48px;}
+table.chart .bar{width:70px;margin:0 auto;border-radius:8px 8px 0 0;}
+table.chart .dl{font-size:22px;font-weight:800;color:#555;margin-top:12px;letter-spacing:.05em;}
+.foot{margin-top:46px;font-size:14px;color:#999;}
 @media print{@page{margin:1cm;}body{padding:0;}}
 </style></head><body>
   <div class="kicker">🚫 Missed Stops</div>
@@ -9032,8 +9029,7 @@ td.ct{width:60px;text-align:left;font-size:30px;font-weight:900;color:#991b1b;}
   <div class="big">${d.total}</div>
   <div class="sub">${d.total===0?'🎉 Zero missed stops — great job, team!':'missed stop'+(d.total===1?'':'s')+' this week'}</div>
   ${d.total?`<div class="co">REIS ${d.byCo.REIS} &nbsp;·&nbsp; SANTOS ${d.byCo.SANTOS}${d.byCo.Other?(' &nbsp;·&nbsp; Other '+d.byCo.Other):''}</div>
-  <div class="hdr">By driver</div>
-  <table>${bars}</table>`:''}
+  <table class="chart"><tr>${bars}</tr></table>`:''}
   <div class="foot">Reis Trucking — Nantucket, MA &nbsp;·&nbsp; Let's keep it at zero. Printed ${new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</div>
   <script>window.onload=function(){window.print();}<\/script>
 </body></html>`);
