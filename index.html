@@ -8966,6 +8966,30 @@ function msData(){
   return {start, sat, rows, byCo, dayCounts, total:rows.length};
 }
 function msRangeLabel(d){ const f=x=>x.toLocaleDateString('en-US',{month:'short',day:'numeric'}); return f(d.start)+' – '+f(d.sat)+', '+d.sat.getFullYear(); }
+// Missed-stop totals for the last `weeks` Sunday→Saturday weeks ending with the
+// selected week (oldest first). Used for the week-over-week trend section.
+function msTrend(weeks){
+  weeks = weeks||8;
+  const sel=new Date(_msWeekStart+'T00:00:00');
+  const out=[];
+  for(let i=weeks-1;i>=0;i--){
+    const s=new Date(sel); s.setDate(s.getDate()-i*7);
+    const e=new Date(s); e.setDate(e.getDate()+7);
+    const sISO=s.toISOString().slice(0,10)+'T00:00:00';
+    const eISO=e.toISOString().slice(0,10)+'T00:00:00';
+    const n=_inboxComplaints.filter(c=>c.type==='MISSED_STOP' && !isTestComplaint(c) && c.logged_at && c.logged_at>=sISO && c.logged_at<eISO).length;
+    out.push({start:s, total:n, label:(s.getMonth()+1)+'/'+s.getDate(), current:i===0});
+  }
+  return out;
+}
+// Caption comparing the selected week to the one before it.
+function msDeltaText(tr){
+  if(tr.length<2) return {txt:'', color:'#6b7280'};
+  const cur=tr[tr.length-1].total, prev=tr[tr.length-2].total, diff=cur-prev;
+  if(diff<0) return {txt:'▼ '+Math.abs(diff)+' fewer than last week — improving', color:'#16a34a'};
+  if(diff>0) return {txt:'▲ '+diff+' more than last week', color:'#dc2626'};
+  return {txt:'Same as last week', color:'#6b7280'};
+}
 function renderMissedStops(){
   const el=document.getElementById('msBody'); if(!el) return;
   const d=msData();
@@ -8981,6 +9005,22 @@ function renderMissedStops(){
       </div>`;
     }).join('')}
   </div>`:'';
+  const tr=msTrend(8);
+  const tmax=Math.max(1,...tr.map(w=>w.total));
+  const delta=msDeltaText(tr);
+  const trendChart=`<div style="max-width:860px;margin:36px auto 0;border-top:1px solid var(--gray-200);padding-top:22px;">
+    <div style="font-size:15px;letter-spacing:.1em;text-transform:uppercase;color:var(--gray-500);font-weight:800;text-align:center;">Week-over-week trend</div>
+    ${delta.txt?`<div style="text-align:center;font-size:15px;font-weight:800;margin:6px 0 18px;color:${delta.color};">${delta.txt}</div>`:'<div style="margin-bottom:10px;"></div>'}
+    <div style="display:flex;align-items:flex-end;justify-content:center;gap:12px;height:180px;">
+      ${tr.map(w=>{ const h=Math.round(w.total/tmax*135);
+        return `<div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;flex:1;height:100%;max-width:72px;">
+          <div style="font-size:19px;font-weight:900;color:${w.current?'#991b1b':'var(--gray-600)'};margin-bottom:4px;">${w.total}</div>
+          <div style="width:100%;height:${h}px;min-height:${w.total?6:2}px;background:${w.current?'#dc2626':(w.total?'#fca5a5':'#e5e7eb')};border-radius:6px 6px 0 0;"></div>
+          <div style="font-size:12px;font-weight:700;color:${w.current?'var(--navy)':'var(--gray-500)'};margin-top:7px;">${w.label}</div>
+        </div>`;
+      }).join('')}
+    </div>
+  </div>`;
   el.innerHTML=`
     <div class="cr-daterow" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
       <button class="btn-edit-sm" onclick="msShiftWeek(-1)">‹ Prev week</button>
@@ -8996,7 +9036,8 @@ function renderMissedStops(){
       <div style="font-size:18px;color:var(--gray-600);margin-top:8px;">${d.total===0?'🎉 Zero missed stops this week — great job, team!':'missed stop'+(d.total===1?'':'s')+' this week'}</div>
       ${d.total?`<div style="font-size:14px;color:var(--gray-500);margin-top:6px;">REIS ${d.byCo.REIS} · SANTOS ${d.byCo.SANTOS}${d.byCo.Other?(' · Other '+d.byCo.Other):''}</div>`:''}
     </div>
-    ${chart}`;
+    ${chart}
+    ${trendChart}`;
 }
 function printMissedStops(){
   const d=msData();
@@ -9005,6 +9046,12 @@ function printMissedStops(){
   const dayLabels=['SUN','MON','TUE','WED','THU','FRI','SAT'];
   const bars=d.dayCounts.map((n,i)=>{ const h=Math.round(n/dmax*240);
     return `<td class="col"><div class="ct">${n||''}</div><div class="bar" style="height:${h}px;min-height:${n?10:4}px;background:${n?'#c62828':'#e5e7eb'};"></div><div class="dl">${dayLabels[i]}</div></td>`;
+  }).join('');
+  const tr=msTrend(8);
+  const tmax=Math.max(1,...tr.map(w=>w.total));
+  const delta=msDeltaText(tr);
+  const trBars=tr.map(w=>{ const h=Math.round(w.total/tmax*170);
+    return `<td class="col"><div class="tct"${w.current?' style="color:#c62828"':''}>${w.total}</div><div class="tbar" style="height:${h}px;min-height:${w.total?8:3}px;background:${w.current?'#c62828':(w.total?'#f1a0a0':'#e5e7eb')};"></div><div class="tdl"${w.current?' style="color:#111;font-weight:800"':''}>${w.label}</div></td>`;
   }).join('');
   const win=window.open('','_blank');
   win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"/><title>Missed Stops — Week of ${esc(msRangeLabel(d))}</title>
@@ -9021,6 +9068,14 @@ table.chart td.col{vertical-align:bottom;text-align:center;}
 table.chart .ct{font-size:36px;font-weight:900;color:#991b1b;height:48px;}
 table.chart .bar{width:70px;margin:0 auto;border-radius:8px 8px 0 0;}
 table.chart .dl{font-size:22px;font-weight:800;color:#555;margin-top:12px;letter-spacing:.05em;}
+.trendwrap{margin:48px auto 0;max-width:900px;border-top:2px solid #e5e7eb;padding-top:26px;}
+.trendhdr{font-size:22px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#555;}
+.trenddelta{font-size:24px;font-weight:900;margin:8px 0 6px;}
+table.trend{margin:16px auto 0;border-collapse:separate;border-spacing:14px 0;}
+table.trend td.col{vertical-align:bottom;text-align:center;}
+table.trend .tct{font-size:24px;font-weight:900;color:#666;height:34px;}
+table.trend .tbar{width:54px;margin:0 auto;border-radius:6px 6px 0 0;}
+table.trend .tdl{font-size:17px;font-weight:700;color:#777;margin-top:9px;}
 .foot{margin-top:46px;font-size:14px;color:#999;}
 @media print{@page{margin:1cm;}body{padding:0;}}
 </style></head><body>
@@ -9030,6 +9085,11 @@ table.chart .dl{font-size:22px;font-weight:800;color:#555;margin-top:12px;letter
   <div class="sub">${d.total===0?'🎉 Zero missed stops — great job, team!':'missed stop'+(d.total===1?'':'s')+' this week'}</div>
   ${d.total?`<div class="co">REIS ${d.byCo.REIS} &nbsp;·&nbsp; SANTOS ${d.byCo.SANTOS}${d.byCo.Other?(' &nbsp;·&nbsp; Other '+d.byCo.Other):''}</div>
   <table class="chart"><tr>${bars}</tr></table>`:''}
+  <div class="trendwrap">
+    <div class="trendhdr">Week-over-week trend</div>
+    ${delta.txt?`<div class="trenddelta" style="color:${delta.color};">${delta.txt}</div>`:''}
+    <table class="trend"><tr>${trBars}</tr></table>
+  </div>
   <div class="foot">Reis Trucking — Nantucket, MA &nbsp;·&nbsp; Let's keep it at zero. Printed ${new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</div>
   <script>window.onload=function(){window.print();}<\/script>
 </body></html>`);
